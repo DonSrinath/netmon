@@ -1,0 +1,68 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/netmon
+    username: netmon
+    password: netmon
+  sql:
+    init:
+      mode: always
+
+server:
+  port: 8099
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+
+netmon:
+  interval-ms: 5000
+  gateway: auto                 # "auto" detects default gateway; or set a specific IP (e.g. 192.168.0.1)
+  fallback-gateway: 192.168.1.1
+  tcp-targets: 1.1.1.1:443,8.8.8.8:443
+  dns-names: google.com,cloudflare.com,wikipedia.org
+  dns-resolvers: 1.1.1.1,8.8.8.8
+  http-targets: https://www.gstatic.com/generate_204,https://www.cloudflare.com/cdn-cgi/trace
+  retention-days: 30
+  retention-interval-ms: 3600000
+  thresholds:
+    gateway:
+      p95-ms: 30
+      loss-pct: 2
+    tcp:
+      p95-ms: 120
+      loss-pct: 5
+    dns:
+      p95-ms: 150
+      loss-pct: 5
+    http:
+      p95-ms: 1200
+      loss-pct: 5
+  events:
+    open-consecutive: 3
+    close-consecutive: 3
+    window-minutes: 2
+    traceroute-enabled: true
+    traceroute-target: 1.1.1.1
+  throughput:
+    enabled: true
+    interval-ms: 1800000        # 30 minutes
+    download-url: https://speed.cloudflare.com/__down?bytes=10000000
+    latency-probe-host: 1.1.1.1
+    latency-probe-port: 443
+  alerts:
+    webhook-url: ""
+    telegram-bot-token: ""
+    telegram-chat-id: ""
+  interfaces:
+    name: auto                  # "auto" detects default route interface (e.g. en0 / eth0)
+    saturation-mbps: 500
+  router:
+    api-url: ""                 # Optional router JSON endpoint returning [{ip,mac,name,rxMbps,txMbps}]
+    api-token: ""
+    snmp-host: ""               # Optional router IP for SNMPv2c interface polling
+    snmp-community: public
+    jnap-url: ""                # Optional Linksys JNAP URL (e.g. http://192.168.0.1/JNAP/)
+    jnap-username: admin
+    jnap-password: ""

@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>netmon — Network Monitor</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"
+          integrity="sha384-NrKB+u6Ts6AtkIhwPixiKTzgSKNblyhlk0Sohlgar9UHUBzai/sgnNNWWd291xqt"
+          crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #273549;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+      --info: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1280px; margin: 0 auto; padding: 20px; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .brand { display: flex; align-items: baseline; gap: 10px; }
+    .brand h1 { margin: 0; font-size: 1.4rem; letter-spacing: -0.02em; }
+    .brand span { color: var(--muted); font-size: 0.85rem; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .btn-group { display: inline-flex; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .btn-group button {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      padding: 6px 12px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    .btn-group button.active { background: var(--info); color: #0f172a; font-weight: 600; }
+    .toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.85rem;
+      color: var(--text);
+      cursor: pointer;
+    }
+    button.refresh {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    button.refresh:hover { background: var(--surface-2); }
+
+    .banner {
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin-bottom: 18px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .banner.HEALTHY { border-left: 5px solid var(--ok); }
+    .banner.NO_DATA { border-left: 5px solid var(--muted); }
+    .banner.LOCAL_NETWORK, .banner.ISP_OR_UPSTREAM, .banner.DNS, .banner.BANDWIDTH_OR_REMOTE {
+      border-left: 5px solid var(--bad);
+      background: rgba(239, 68, 68, 0.08);
+    }
+    .verdict-title { font-size: 1.25rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; background: var(--muted); }
+    .HEALTHY .dot { background: var(--ok); }
+    .LOCAL_NETWORK .dot, .ISP_OR_UPSTREAM .dot, .DNS .dot, .BANDWIDTH_OR_REMOTE .dot { background: var(--bad); }
+    .findings { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .meta { color: var(--muted); font-size: 0.8rem; text-align: right; }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .card-title { font-weight: 600; text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.06em; color: var(--muted); }
+    .badge {
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+      background: rgba(34, 197, 94, 0.15);
+      color: var(--ok);
+    }
+    .badge.bad { background: rgba(239, 68, 68, 0.18); color: var(--bad); }
+    .badge.warn { background: rgba(245, 158, 11, 0.18); color: var(--warn); }
+    .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .metric-label { font-size: 0.72rem; color: var(--muted); }
+    .metric-val { font-size: 1.05rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .charts-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+      gap: 16px;
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      min-width: 0;
+    }
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+    .device-name {
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .nowrap { white-space: nowrap; }
+    .panel-title-wrap { display: flex; align-items: center; gap: 8px; }
+    .help-btn {
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      width: 22px;
+      height: 22px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+    .help-btn:hover, .help-btn.active { color: var(--text); border-color: var(--info); }
+    .help-box {
+      display: none;
+      margin: 0 0 12px;
+      padding: 10px 12px;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--info);
+      border-radius: 8px;
+      font-size: 0.81rem;
+      color: #cbd5e1;
+      line-height: 1.5;
+    }
+    .help-box.open { display: block; }
+    .help-box p { margin: 0 0 6px; }
+    .help-box p:last-child { margin-bottom: 0; }
+    .help-box strong { color: var(--text); }
+    .help-box code {
+      background: var(--surface-2);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 0.76rem;
+    }
+    .target-hint {
+      font-size: 0.75rem;
+      color: var(--muted);
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 3px 8px;
+      margin: -4px 0 10px;
+      display: inline-block;
+    }
+    .card-target {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      font-size: 0.72rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+    .panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 10px;
+    }
+    .panel-head h2 { margin: 0; font-size: 0.98rem; font-weight: 600; }
+    .chart-box { position: relative; height: 260px; }
+    .chart-box.tall { height: 300px; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .empty { color: var(--muted); font-size: 0.9rem; padding: 12px 0; }
+    details summary { cursor: pointer; color: var(--info); font-size: 0.8rem; }
+    pre.snap {
+      margin: 8px 0 0;
+      padding: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.75rem;
+      overflow-x: auto;
+      max-height: 240px;
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>netmon</h1>
+      <span id="gw-label">gateway: detecting…</span>
+    </div>
+    <div class="controls">
+      <div class="btn-group" id="window-group">
+        <button data-min="15" class="active">15m</button>
+        <button data-min="60">1h</button>
+        <button data-min="1440">24h</button>
+      </div>
+      <div class="btn-group" id="stat-group">
+        <button data-stat="p95" class="active">p95</button>
+        <button data-stat="p50">p50</button>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="auto-refresh" checked />
+        Auto (5s)
+      </label>
+      <button class="refresh" id="toggle-all-help">Show Help</button>
+      <button class="refresh" id="refresh-btn">Refresh</button>
+    </div>
+  </header>
+
+  <section id="banner" class="banner NO_DATA">
+    <div>
+      <div class="verdict-title">
+        <span class="dot"></span><span id="verdict-text">Loading…</span>
+        <button class="help-btn" data-help="help-verdict" title="How verdict &amp; layer stats work">?</button>
+      </div>
+      <div class="findings" id="findings-text"></div>
+    </div>
+    <div class="meta">
+      <div id="updated-at">—</div>
+      <div id="window-meta">Window: 15m</div>
+    </div>
+  </section>
+  <div id="help-verdict" class="help-box">
+    <p><strong>How it's derived:</strong> Every 5s, netmon probes four layers in parallel: <code>gateway</code> (ICMP ping to your router), <code>tcp</code> (raw TCP handshake to 1.1.1.1:443 &amp; 8.8.8.8:443, bypassing DNS), <code>dns</code> (name lookups with JVM cache disabled), and <code>http</code> (HTTPS GET to gstatic &amp; Cloudflare). For the selected window, PostgreSQL computes <code>p50</code> (median), <code>p95</code> (95th percentile — exposes spikes), <code>jitter</code>, and <code>loss%</code>. Rules are evaluated from the router outward (<code>LOCAL_NETWORK</code> → <code>ISP_OR_UPSTREAM</code> → <code>DNS</code> → <code>BANDWIDTH_OR_REMOTE</code> → <code>HEALTHY</code>); the first layer exceeding its threshold wins.</p>
+    <p><strong>Why it matters for speed:</strong> Isolates <em>which</em> hop is slowing you down so you don't blame your ISP for bad Wi-Fi, or reboot your router when a slow DNS resolver or background upload is the real bottleneck.</p>
+  </div>
+
+  <section class="cards" id="stat-cards"></section>
+
+  <section class="charts-grid">
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title-wrap">
+          <h2 id="latency-title">Latency Timeline (p95, ms)</h2>
+          <button class="help-btn" data-help="help-latency" title="How latency timeline is calculated">?</button>
+        </div>
+      </div>
+      <div id="help-latency" class="help-box">
+        <p><strong>How it's calculated:</strong> Successful probe timings are grouped into time buckets (10s for 15m, 30s for 1h, 5m for 24h) and aggregated with PostgreSQL <code>percentile_cont(0.95)</code> or <code>(0.50)</code> per layer.</p>
+        <p><strong>Why it matters for speed:</strong> Latency is round-trip responsiveness. Watching all four layers together reveals the exact culprit: if <code>gateway</code> spikes first, it's LAN/Wi-Fi; if only <code>tcp</code> spikes, it's ISP/routing; if only <code>http</code> spikes, it's bandwidth saturation or a slow remote server.</p>
+      </div>
+      <div class="target-hint">Optimal: gateway &lt;5 ms · tcp &lt;30 ms · dns &lt;30 ms · http &lt;300 ms</div>
+      <div class="chart-box tall"><canvas id="latencyChart"></canvas></div>
+    </div>
+
+    <div class="charts-row">
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title-wrap">
+            <h2>Packet Loss (%)</h2>
+            <button class="help-btn" data-help="help-loss" title="How packet loss is calculated">?</button>
+          </div>
+        </div>
+        <div id="help-loss" class="help-box">
+          <p><strong>How it's calculated:</strong> <code>100 × failed_probes / total_probes</code> per time bucket, where a failure is a timeout, connection error, or HTTP status ≥ 400.</p>
+          <p><strong>Why it matters for speed:</strong> Even 1–2% packet loss triggers TCP retransmissions and shrinks the congestion window, slashing effective throughput and causing page stalls or frozen calls far worse than moderate latency.</p>
+        </div>
+        <div class="target-hint">Optimal: 0% · Noticeable degradation: &gt;1%</div>
+        <div class="chart-box"><canvas id="lossChart"></canvas></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title-wrap">
+            <h2>Jitter (ms)</h2>
+            <button class="help-btn" data-help="help-jitter" title="How jitter is calculated">?</button>
+          </div>
+        </div>
+        <div id="help-jitter" class="help-box">
+          <p><strong>How it's calculated:</strong> Mean absolute difference between consecutive successful probes to the same target: <code>avg(|ms_t − ms_{t-1}|)</code> computed with SQL <code>LAG()</code>.</p>
+          <p><strong>Why it matters for speed:</strong> Jitter measures latency instability. High jitter causes choppy voice/video calls, gaming rubber-banding, and erratic page loads even when average latency looks normal.</p>
+        </div>
+        <div class="target-hint">Optimal: &lt;5 ms (gateway &lt;2 ms) · Choppy calls: &gt;30 ms</div>
+        <div class="chart-box"><canvas id="jitterChart"></canvas></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" style="margin-bottom: 18px;">
+    <div class="panel-head">
+      <div class="panel-title-wrap">
+        <h2>Slowdown Events</h2>
+        <button class="help-btn" data-help="help-events" title="How slowdown events are detected">?</button>
+      </div>
+      <span id="events-count" style="color: var(--muted); font-size: 0.82rem;"></span>
+    </div>
+    <div id="help-events" class="help-box">
+      <p><strong>How it's derived:</strong> After each probe cycle, netmon evaluates the rolling 2-minute window per layer. When a layer breaches its <code>p95</code> or <code>loss%</code> threshold for 3 consecutive cycles, an event opens, tracks peak p95/loss, and captures a diagnostic snapshot (per-hop <code>traceroute</code>, interface rx/tx, Wi-Fi signal, top talker). It closes after 3 consecutive healthy cycles.</p>
+      <p><strong>Why it matters for speed:</strong> Captures root-cause evidence for brief, intermittent slowdowns that are hard to catch manually in real time.</p>
+    </div>
+    <div id="events-container" class="empty">Loading events…</div>
+  </section>
+
+  <section class="charts-row">
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title-wrap">
+          <h2>DNS Resolver Comparison</h2>
+          <button class="help-btn" data-help="help-dns" title="How DNS comparison works">?</button>
+        </div>
+        <button class="refresh" id="dns-cmp-btn">Compare Now</button>
+      </div>
+      <div id="help-dns" class="help-box">
+        <p><strong>How it's calculated:</strong> Sends parallel lookups for <code>google.com</code> comparing your OS/router resolver (<code>system</code>) against direct RFC 1035 UDP A-record queries to <code>1.1.1.1:53</code> and <code>8.8.8.8:53</code>, timing each response in milliseconds.</p>
+        <p><strong>Why it matters for speed:</strong> Every new domain a page loads waits on DNS before connecting. If <code>system</code> is consistently slower than 1.1.1.1 or 8.8.8.8, switching your router's DNS resolver speeds up browsing immediately.</p>
+      </div>
+      <div class="target-hint">Optimal: &lt;20 ms · Good: &lt;50 ms · Slow: &gt;100 ms</div>
+      <div id="dns-cmp-container" class="empty">Click "Compare Now" or wait for initial load…</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title-wrap">
+          <h2>Throughput &amp; Bufferbloat</h2>
+          <button class="help-btn" data-help="help-throughput" title="How throughput and bufferbloat are measured">?</button>
+        </div>
+        <button class="refresh" id="speed-btn">Run Speed Test</button>
+      </div>
+      <div id="help-throughput" class="help-box">
+        <p><strong>How it's calculated:</strong> Measures median idle TCP latency to <code>1.1.1.1:443</code>, then downloads 10 MB from Cloudflare while probing latency every 200ms under load. Computes download <code>Mbps</code>, <code>bloat = loaded_median − idle_median</code>, and grades <code>A+</code> (&lt;5ms) through <code>D</code> (≥200ms). Runs every 30 min or on demand.</p>
+        <p><strong>Why it matters for speed:</strong> Download Mbps measures bulk capacity, while <strong>bufferbloat</strong> shows whether a heavy download/backup clogs router queues and makes calls or browsing feel sluggish at the same time.</p>
+      </div>
+      <div class="target-hint">Optimal bloat: &lt;5 ms (A+) · Good: &lt;30 ms (A) · Poor: ≥60 ms (C/D)</div>
+      <div id="throughput-container" class="empty">No throughput runs yet.</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title-wrap">
+          <h2>Wi-Fi Signal</h2>
+          <button class="help-btn" data-help="help-wifi" title="How Wi-Fi signal metrics are collected">?</button>
+        </div>
+        <button class="refresh" id="wifi-btn">Check</button>
+      </div>
+      <div id="help-wifi" class="help-box">
+        <p><strong>How it's derived:</strong> Reads this host's wireless adapter RSSI (dBm), noise floor, channel, and PHY link rate via macOS <code>system_profiler</code> or Linux <code>iw dev</code>. Shows unavailable when connected over wired Ethernet.</p>
+        <p><strong>Why it matters for speed:</strong> Weak Wi-Fi signal (worse than <code>-70 dBm</code>) or noisy channels trigger wireless frame retries, raising gateway jitter and cutting real-world speed before traffic even leaves your home.</p>
+      </div>
+      <div class="target-hint">Optimal: ≥ −60 dBm · Good: −61 to −70 dBm · Weak: &lt; −75 dBm</div>
+      <div id="wifi-container" class="empty">Checking Wi-Fi…</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title-wrap">
+          <h2>Host Interface (rx / tx)</h2>
+          <button class="help-btn" data-help="help-iface" title="How interface counters are calculated">?</button>
+        </div>
+        <span id="iface-name" style="color: var(--muted); font-size: 0.82rem;"></span>
+      </div>
+      <div id="help-iface" class="help-box">
+        <p><strong>How it's calculated:</strong> Reads OS byte counters (<code>netstat -ibn</code> on macOS, <code>/proc/net/dev</code> on Linux) every 5s and converts byte deltas to <code>rxMbps</code> and <code>txMbps</code>: <code>(Δbytes × 8) / (Δseconds × 10⁶)</code>. Flags <code>SATURATED</code> above the configured link threshold.</p>
+        <p><strong>Why it matters for speed:</strong> Tells you if this machine itself is saturating the local link (e.g. backup, sync, or large transfer) versus an upstream ISP slowdown.</p>
+      </div>
+      <div id="iface-target" class="target-hint">Optimal: well below saturation limit</div>
+      <div id="iface-container" class="empty">Waiting for interface counters…</div>
+    </div>
+  </section>
+
+  <section class="panel" style="margin-top: 16px;">
+    <div class="panel-head">
+      <div class="panel-title-wrap">
+        <h2>LAN Devices</h2>
+        <button class="help-btn" data-help="help-devices" title="How LAN devices are discovered">?</button>
+      </div>
+      <button class="refresh" id="devices-btn">Refresh</button>
+    </div>
+    <div id="help-devices" class="help-box">
+      <p><strong>How it's derived:</strong> Queries your router via Linksys JNAP (<code>GetDevices3</code> + <code>GetNetworkConnections2</code>), a configured router JSON API, or SNMP — falling back to local <code>arp -an</code> if unconfigured — to list active devices, link type (Ethernet vs. Wi-Fi band), and per-client RSSI.</p>
+      <p><strong>Why it matters for speed:</strong> Reveals every device sharing your network and highlights weak-signal Wi-Fi clients (e.g. worse than <code>-75 dBm</code>) that transmit at low bitrates and consume disproportionate Wi-Fi airtime for everyone.</p>
+    </div>
+    <div class="target-hint">Wi-Fi RSSI: ≥ −60 dBm optimal · −61 to −74 dBm ok · ≤ −75 dBm weak</div>
+    <div id="devices-container" class="empty">Scanning LAN devices…</div>
+  </section>
+</div>
+
+<script>
+  const COLORS = {
+    gateway: '#38bdf8',
+    tcp: '#a78bfa',
+    dns: '#f59e0b',
+    http: '#22c55e'
+  };
+  const KINDS = ['gateway', 'tcp', 'dns', 'http'];
+
+  let windowMinutes = 15;
+  let latencyMetric = 'p95';
+  let timer = null;
+
+  function makeLineChart(canvasId, yLabel) {
+    return new Chart(document.getElementById(canvasId), {
+      type: 'line',
+      data: { labels: [], datasets: [] },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { labels: { color: '#cbd5e1', boxWidth: 12 } }
+        },
+        scales: {
+          x: {
+            ticks: { color: '#94a3b8', maxTicksLimit: 10 },
+            grid: { color: 'rgba(148,163,184,0.1)' }
+          },
+          y: {
+            beginAtZero: true,
+            title: { display: true, text: yLabel, color: '#94a3b8' },
+            ticks: { color: '#94a3b8' },
+            grid: { color: 'rgba(148,163,184,0.1)' }
+          }
+        }
+      }
+    });
+  }
+
+  const latencyChart = makeLineChart('latencyChart', 'ms');
+  const lossChart = makeLineChart('lossChart', '%');
+  const jitterChart = makeLineChart('jitterChart', 'ms');
+
+  function fmt(v, suffix = '') {
+    if (v === null || v === undefined || Number.isNaN(v)) return '—';
+    return Number(v).toFixed(1) + suffix;
+  }
+
+  function fmtTime(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+
+  function fmtDateTime(iso) {
+    if (!iso) return '—';
+    return new Date(iso).toLocaleString();
+  }
+
+  function isLayerBad(stat, thresholds) {
+    if (!stat || !thresholds) return false;
+    const t = thresholds[stat.kind];
+    if (!t) return false;
+    return stat.lossPct > t.lossPct || (stat.p95 !== null && stat.p95 > t.p95Ms);
+  }
+
+  function renderDiagnosis(data) {
+    const banner = document.getElementById('banner');
+    banner.className = 'banner ' + data.verdict;
+    document.getElementById('verdict-text').textContent = data.verdict.replaceAll('_', ' ');
+    document.getElementById('findings-text').textContent =
+      (data.findings && data.findings.length) ? data.findings.join(' ') : 'All network layers within configured thresholds.';
+    document.getElementById('gw-label').textContent = 'gateway: ' + (data.gateway || '—');
+    document.getElementById('updated-at').textContent = 'Updated ' + new Date().toLocaleTimeString();
+    document.getElementById('window-meta').textContent = 'Window: ' + (windowMinutes >= 60 ? (windowMinutes / 60) + 'h' : windowMinutes + 'm');
+
+    const byKind = {};
+    (data.stats || []).forEach(s => byKind[s.kind] = s);
+
+    const OPTIMAL = {
+      gateway: { p95: 5, jitter: 2 },
+      tcp:     { p95: 30, jitter: 5 },
+      dns:     { p95: 30, jitter: 10 },
+      http:    { p95: 300, jitter: 30 }
+    };
+
+    const cardsEl = document.getElementById('stat-cards');
+    cardsEl.innerHTML = KINDS.map(k => {
+      const s = byKind[k];
+      const t = data.thresholds ? data.thresholds[k] : null;
+      const opt = OPTIMAL[k];
+      const bad = isLayerBad(s, data.thresholds);
+      const badgeClass = !s ? 'badge warn' : (bad ? 'badge bad' : 'badge');
+      const badgeText = !s ? 'NO DATA' : (bad ? 'DEGRADED' : 'OK');
+      return `
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title" style="color:${COLORS[k]}">${k}</span>
+            <span class="${badgeClass}">${badgeText}</span>
+          </div>
+          <div class="metrics">
+            <div><div class="metric-label">p50</div><div class="metric-val">${s ? fmt(s.p50, ' ms') : '—'}</div></div>
+            <div><div class="metric-label">p95</div><div class="metric-val">${s ? fmt(s.p95, ' ms') : '—'}</div></div>
+            <div><div class="metric-label">Jitter</div><div class="metric-val">${s ? fmt(s.jitter, ' ms') : '—'}</div></div>
+            <div><div class="metric-label">Loss (n=${s ? s.n : 0})</div><div class="metric-val">${s ? fmt(s.lossPct, '%') : '—'}</div></div>
+          </div>
+          <div class="card-target">
+            Optimal: p95 &lt;${opt.p95} ms · jitter &lt;${opt.jitter} ms · loss 0%${t ? `<br>Alert: p95 &gt;${t.p95Ms} ms or loss &gt;${t.lossPct}%` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderTimeseries(data) {
+    const rows = data.series || [];
+    const tsSet = [...new Set(rows.map(r => r.ts))];
+    const labels = tsSet.map(fmtTime);
+
+    const lookup = {};
+    for (const r of rows) {
+      lookup[r.kind + '|' + r.ts] = r;
+    }
+
+    function buildDatasets(field) {
+      return KINDS.map(k => ({
+        label: k,
+        data: tsSet.map(ts => {
+          const row = lookup[k + '|' + ts];
+          return row && row[field] !== null && row[field] !== undefined ? Number(row[field]) : null;
+        }),
+        borderColor: COLORS[k],
+        backgroundColor: COLORS[k] + '22',
+        borderWidth: 2,
+        pointRadius: tsSet.length > 60 ? 0 : 2,
+        tension: 0.25,
+        spanGaps: true
+      }));
+    }
+
+    document.getElementById('latency-title').textContent = `Latency Timeline (${latencyMetric}, ms)`;
+    latencyChart.data.labels = labels;
+    latencyChart.data.datasets = buildDatasets(latencyMetric);
+    latencyChart.update();
+
+    lossChart.data.labels = labels;
+    lossChart.data.datasets = buildDatasets('loss_pct');
+    lossChart.update();
+
+    jitterChart.data.labels = labels;
+    jitterChart.data.datasets = buildDatasets('jitter');
+    jitterChart.update();
+  }
+
+  function escapeHtml(str) {
+    return String(str).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  }
+
+  function renderEvents(events) {
+    const el = document.getElementById('events-container');
+    document.getElementById('events-count').textContent = `${events.length} recent`;
+    if (!events.length) {
+      el.innerHTML = '<div class="empty">No slowdown events recorded yet.</div>';
+      return;
+    }
+    el.innerHTML = `
+      <table>
+        <thead>
+          <tr>
+            <th>Layer</th>
+            <th>Started</th>
+            <th>Ended</th>
+            <th>Peak p95</th>
+            <th>Peak Loss</th>
+            <th>Snapshot</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${events.map(ev => {
+            const ongoing = !ev.ended_at;
+            let snapFormatted = '';
+            if (ev.snapshot) {
+              try { snapFormatted = JSON.stringify(JSON.parse(ev.snapshot), null, 2); }
+              catch { snapFormatted = ev.snapshot; }
+            }
+            return `
+              <tr>
+                <td><span class="badge ${ongoing ? 'bad' : 'warn'}">${escapeHtml(ev.layer)}</span></td>
+                <td>${fmtDateTime(ev.started_at)}</td>
+                <td>${ongoing ? '<span class="badge bad">ONGOING</span>' : fmtDateTime(ev.ended_at)}</td>
+                <td>${fmt(ev.peak_p95, ' ms')}</td>
+                <td>${fmt(ev.peak_loss, '%')}</td>
+                <td>${ev.snapshot ? `<details><summary>View</summary><pre class="snap">${escapeHtml(snapFormatted)}</pre></details>` : '—'}</td>
+              </tr>
+            `;
+          }).join('')}
+        </tbody>
+      </table>
+    `;
+  }
+
+  async function loadAll() {
+    try {
+      const [diag, ts, events] = await Promise.all([
+        fetch(`/api/diagnose?minutes=${windowMinutes}`).then(r => r.json()),
+        fetch(`/api/timeseries?minutes=${windowMinutes}`).then(r => r.json()),
+        fetch('/api/events?limit=50').then(r => r.json())
+      ]);
+      renderDiagnosis(diag);
+      renderTimeseries(ts);
+      renderEvents(events);
+    } catch (err) {
+      console.error('Failed to refresh dashboard:', err);
+    }
+  }
+
+  document.querySelectorAll('#window-group button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#window-group button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      windowMinutes = Number(btn.dataset.min);
+      loadAll();
+    });
+  });
+
+  document.querySelectorAll('#stat-group button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#stat-group button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      latencyMetric = btn.dataset.stat;
+      loadAll();
+    });
+  });
+
+  document.getElementById('refresh-btn').addEventListener('click', loadAll);
+
+  function syncTimer() {
+    if (timer) clearInterval(timer);
+    if (document.getElementById('auto-refresh').checked) {
+      timer = setInterval(loadAll, 5000);
+    }
+  }
+  document.getElementById('auto-refresh').addEventListener('change', syncTimer);
+
+  async function loadDnsCompare() {
+    const el = document.getElementById('dns-cmp-container');
+    el.innerHTML = '<div class="empty">Querying resolvers…</div>';
+    try {
+      const data = await fetch('/api/dns-compare?domain=google.com').then(r => r.json());
+      el.innerHTML = `
+        <table>
+          <thead><tr><th>Resolver</th><th>Latency</th><th>Status</th></tr></thead>
+          <tbody>
+            ${(data.results || []).map(r => `
+              <tr>
+                <td>${escapeHtml(r.resolver)}${r.resolver === data.fastestResolver ? ' <span class="badge">FASTEST</span>' : ''}</td>
+                <td>${r.ok ? fmt(r.ms, ' ms') : '—'}</td>
+                <td><span class="badge ${r.ok ? '' : 'bad'}">${r.ok ? 'OK' : escapeHtml(r.error || 'FAIL')}</span></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>`;
+    } catch (e) {
+      el.innerHTML = '<div class="empty">DNS comparison failed.</div>';
+    }
+  }
+
+  async function loadThroughput() {
+    const el = document.getElementById('throughput-container');
+    try {
+      const runs = await fetch('/api/throughput?limit=5').then(r => r.json());
+      if (!runs.length) {
+        el.innerHTML = '<div class="empty">No throughput runs yet. Click "Run Speed Test" to measure download speed and bufferbloat.</div>';
+        return;
+      }
+      el.innerHTML = `
+        <table>
+          <thead><tr><th>Time</th><th>Down</th><th>Idle → Loaded</th><th>Bloat</th></tr></thead>
+          <tbody>
+            ${runs.map(r => `
+              <tr>
+                <td>${fmtTime(r.ts)}</td>
+                <td>${r.ok ? fmt(r.down_mbps, ' Mbps') : '<span class="badge bad">FAIL</span>'}</td>
+                <td>${r.ok ? `${fmt(r.idle_ms, '')} → ${fmt(r.loaded_ms, ' ms')}` : escapeHtml(r.error || '')}</td>
+                <td>${r.ok ? `+${fmt(r.bloat_ms, ' ms')} <span class="badge ${r.grade === 'B' ? 'warn' : (r.grade === 'C' || r.grade === 'D' ? 'bad' : '')}">${escapeHtml(r.grade || '')}</span>` : '—'}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>`;
+    } catch (e) {
+      el.innerHTML = '<div class="empty">Could not load throughput runs.</div>';
+    }
+  }
+
+  async function runSpeedTest() {
+    const btn = document.getElementById('speed-btn');
+    btn.disabled = true;
+    btn.textContent = 'Testing…';
+    try {
+      await fetch('/api/throughput/run', { method: 'POST' });
+      await loadThroughput();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Run Speed Test';
+    }
+  }
+
+  async function loadWifi() {
+    const el = document.getElementById('wifi-container');
+    try {
+      const w = await fetch('/api/wifi').then(r => r.json());
+      if (!w.available) {
+        el.innerHTML = '<div class="empty">Not connected via Wi-Fi (or wired Ethernet).</div>';
+        return;
+      }
+      el.innerHTML = `
+        <div class="metrics">
+          <div><div class="metric-label">RSSI</div><div class="metric-val">${w.rssiDbm ?? '—'} dBm</div></div>
+          <div><div class="metric-label">Noise</div><div class="metric-val">${w.noiseDbm ?? '—'} dBm</div></div>
+          <div><div class="metric-label">Channel</div><div class="metric-val">${escapeHtml(w.channel || '—')}</div></div>
+          <div><div class="metric-label">Link Rate</div><div class="metric-val">${w.linkRateMbps ? fmt(w.linkRateMbps, ' Mbps') : '—'}</div></div>
+        </div>`;
+    } catch (e) {
+      el.innerHTML = '<div class="empty">Wi-Fi check failed.</div>';
+    }
+  }
+
+  async function loadInterfaces() {
+    const el = document.getElementById('iface-container');
+    try {
+      const data = await fetch(`/api/interfaces?minutes=${windowMinutes}`).then(r => r.json());
+      document.getElementById('iface-name').textContent = data.interface || 'n/a';
+      if (data.saturationThresholdMbps != null) {
+        document.getElementById('iface-target').textContent = `Optimal: normal traffic · Saturation alert: ≥ ${data.saturationThresholdMbps} Mbps`;
+      }
+      const l = data.latest;
+      if (!l) {
+        el.innerHTML = '<div class="empty">Waiting for next sample cycle…</div>';
+        return;
+      }
+      el.innerHTML = `
+        <div class="metrics">
+          <div><div class="metric-label">RX</div><div class="metric-val">${fmt(l.rxMbps, ' Mbps')}</div></div>
+          <div><div class="metric-label">TX</div><div class="metric-val">${fmt(l.txMbps, ' Mbps')}</div></div>
+          <div><div class="metric-label">Total</div><div class="metric-val">${fmt(l.rxMbps + l.txMbps, ' Mbps')}</div></div>
+          <div><div class="metric-label">LAN Status</div><div class="metric-val"><span class="badge ${l.saturated ? 'bad' : ''}">${l.saturated ? 'SATURATED' : 'NORMAL'}</span></div></div>
+        </div>`;
+    } catch (e) {
+      el.innerHTML = '<div class="empty">Could not load interface counters.</div>';
+    }
+  }
+
+  async function loadDevices() {
+    const el = document.getElementById('devices-container');
+    try {
+      const data = await fetch('/api/devices').then(r => r.json());
+      const devs = data.devices || [];
+      if (!devs.length) {
+        el.innerHTML = '<div class="empty">No LAN devices found.</div>';
+        return;
+      }
+      el.innerHTML = `
+        <div style="color: var(--muted); font-size: 0.78rem; margin-bottom: 6px;">Source: ${escapeHtml(data.source)} (${devs.length} device${devs.length === 1 ? '' : 's'})</div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Device</th><th>MAC</th><th>Link / Signal</th></tr></thead>
+            <tbody>
+              ${devs.slice(0, 15).map(d => {
+                let linkInfo;
+                if (d.connectionType) {
+                  let sigBadge = '';
+                  if (d.signalDbm != null) {
+                    const sigClass = d.signalDbm >= -60 ? '' : (d.signalDbm > -75 ? 'warn' : 'bad');
+                    sigBadge = ` <span class="badge ${sigClass}">${d.signalDbm} dBm</span>`;
+                  }
+                  linkInfo = escapeHtml(d.connectionType) + sigBadge;
+                } else {
+                  linkInfo = (d.rxMbps != null || d.txMbps != null) ? `${fmt(d.rxMbps, '')} / ${fmt(d.txMbps, ' Mbps')}` : '—';
+                }
+                return `
+                <tr>
+                  <td class="device-name">${d.name ? '<strong>' + escapeHtml(d.name) + '</strong><br><span style="color:var(--muted);font-size:0.78rem;">' + escapeHtml(d.ip) + '</span>' : escapeHtml(d.ip)}</td>
+                  <td class="nowrap" style="font-family: monospace; font-size: 0.8rem;">${escapeHtml(d.mac || '—')}</td>
+                  <td class="nowrap">${linkInfo}</td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>`;
+    } catch (e) {
+      el.innerHTML = '<div class="empty">Could not load devices.</div>';
+    }
+  }
+
+  document.querySelectorAll('.help-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const box = document.getElementById(btn.dataset.help);
+      if (!box) return;
+      const open = box.classList.toggle('open');
+      btn.classList.toggle('active', open);
+    });
+  });
+
+  const toggleAllHelpBtn = document.getElementById('toggle-all-help');
+  let allHelpOpen = false;
+  toggleAllHelpBtn.addEventListener('click', () => {
+    allHelpOpen = !allHelpOpen;
+    document.querySelectorAll('.help-box').forEach(b => b.classList.toggle('open', allHelpOpen));
+    document.querySelectorAll('.help-btn').forEach(b => b.classList.toggle('active', allHelpOpen));
+    toggleAllHelpBtn.textContent = allHelpOpen ? 'Hide Help' : 'Show Help';
+  });
+
+  document.getElementById('dns-cmp-btn').addEventListener('click', loadDnsCompare);
+  document.getElementById('speed-btn').addEventListener('click', runSpeedTest);
+  document.getElementById('wifi-btn').addEventListener('click', loadWifi);
+  document.getElementById('devices-btn').addEventListener('click', loadDevices);
+
+  loadAll();
+  loadDnsCompare();
+  loadThroughput();
+  loadWifi();
+  loadInterfaces();
+  loadDevices();
+  syncTimer();
+</script>
+</body>
+</html>
+

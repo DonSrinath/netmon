@@ -1,0 +1,43 @@
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-netmon}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-netmon}
+      POSTGRES_DB: ${POSTGRES_DB:-netmon}
+    volumes:
+      - netmon_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-netmon} -d ${POSTGRES_DB:-netmon}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  netmon:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${NETMON_PORT:-8099}:8099"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-netmon}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-netmon}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-netmon}
+      NETMON_GATEWAY: ${NETMON_GATEWAY:-auto}
+      NETMON_ALERTS_WEBHOOK_URL: ${NETMON_ALERTS_WEBHOOK_URL:-}
+      NETMON_ALERTS_TELEGRAM_BOT_TOKEN: ${NETMON_ALERTS_TELEGRAM_BOT_TOKEN:-}
+      NETMON_ALERTS_TELEGRAM_CHAT_ID: ${NETMON_ALERTS_TELEGRAM_CHAT_ID:-}
+      NETMON_ROUTER_JNAP_URL: ${NETMON_ROUTER_JNAP_URL:-}
+      NETMON_ROUTER_JNAP_USERNAME: ${NETMON_ROUTER_JNAP_USERNAME:-admin}
+      NETMON_ROUTER_JNAP_PASSWORD: ${NETMON_ROUTER_JNAP_PASSWORD:-}
+      NETMON_ROUTER_API_URL: ${NETMON_ROUTER_API_URL:-}
+      NETMON_ROUTER_API_TOKEN: ${NETMON_ROUTER_API_TOKEN:-}
+      NETMON_ROUTER_SNMP_HOST: ${NETMON_ROUTER_SNMP_HOST:-}
+      NETMON_ROUTER_SNMP_COMMUNITY: ${NETMON_ROUTER_SNMP_COMMUNITY:-public}
+
+volumes:
+  netmon_pgdata:
+
