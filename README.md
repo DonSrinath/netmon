@@ -172,8 +172,74 @@ src/test/java/sg/netmon/
   DeepDiagnosticsTest.java
 ```
 
-### Grafana Dashboard
-A ready-to-import Grafana dashboard for `/actuator/prometheus` is included at [`docs/grafana-dashboard.json`](docs/grafana-dashboard.json).
+---
+
+## Prometheus & Grafana Integration
+
+`netmon` exports live Micrometer/Prometheus metrics at `GET /actuator/prometheus`, and includes a ready-to-import Grafana dashboard at [`docs/grafana-dashboard.json`](docs/grafana-dashboard.json).
+
+### 1. Verify the Prometheus endpoint
+```bash
+curl -s http://localhost:8099/actuator/prometheus | grep "^netmon_"
+```
+
+Exported metrics:
+
+| Metric | Labels | Description |
+|---|---|---|
+| `netmon_probe_latency_ms` | `kind`, `target` | Latest probe round-trip / connect latency in ms |
+| `netmon_probe_ok` | `kind`, `target` | Latest probe health (`1` = ok, `0` = failed) |
+| `netmon_open_events` | — | Number of currently open slowdown events |
+| `netmon_iface_rx_mbps` | — | Host interface receive throughput (Mbps) |
+| `netmon_iface_tx_mbps` | — | Host interface transmit throughput (Mbps) |
+
+### 2. Configure Prometheus to scrape `netmon`
+Add this job to your `prometheus.yml`:
+
+```yaml
+scrape_configs:
+  - job_name: "netmon"
+    metrics_path: "/actuator/prometheus"
+    scrape_interval: 10s
+    static_configs:
+      # Use "netmon:8099" if Prometheus is on the same Docker network,
+      # or "<host-ip>:8099" / "host.docker.internal:8099" if running locally.
+      - targets: ["netmon:8099"]
+```
+
+### 3. (Optional) Spin up Prometheus + Grafana with Docker
+If you don't already run Prometheus & Grafana in your homelab, you can start them alongside `netmon`:
+
+```yaml
+# Example snippet to add to docker-compose.yml (mount your prometheus.yml)
+  prometheus:
+    image: prom/prometheus:latest
+    restart: unless-stopped
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:latest
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: change-me
+```
+
+### 4. Connect Grafana & Import the Dashboard
+1. Open Grafana (`http://localhost:3000`) and go to **Connections → Data sources → Add data source → Prometheus**.
+2. Set **Prometheus server URL** to `http://prometheus:9090` (or your existing Prometheus URL) and click **Save & test**.
+3. Go to **Dashboards → New → Import**.
+4. Click **Upload dashboard JSON file** and select [`docs/grafana-dashboard.json`](docs/grafana-dashboard.json).
+5. Choose your Prometheus data source and click **Import**.
+
+### Useful PromQL Queries
+- **Gateway latency spikes (> 30 ms):** `netmon_probe_latency_ms{kind="gateway"} > 30`
+- **Packet loss % over 15m per layer:** `100 * (1 - avg_over_time(netmon_probe_ok[15m]))`
+- **Combined host interface traffic (Mbps):** `netmon_iface_rx_mbps + netmon_iface_tx_mbps`
 
 ---
 
