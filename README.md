@@ -13,6 +13,25 @@ Self-hosted network monitor that stores probe data in PostgreSQL, detects slowdo
 
 ---
 
+## Live Preview
+
+![netmon dashboard walkthrough](docs/media/dashboard-demo.gif)
+
+<details>
+<summary><strong>More screenshots &amp; interactive help walkthrough</strong></summary>
+
+### Full Dashboard (Optimal Targets &amp; Color-Coded Badges)
+![netmon full dashboard](docs/media/dashboard.png)
+
+### Built-In Per-Section Help Toggle
+![netmon help toggle walkthrough](docs/media/help-demo.gif)
+
+![netmon dashboard with help expanded](docs/media/dashboard-help.png)
+
+</details>
+
+---
+
 ## Architecture
 
 Every 5 seconds (configurable), `ProbeService` dispatches probes in parallel on Java 21 virtual threads, persists results in PostgreSQL via JDBC batch inserts, samples host interface `rx`/`tx` counters, updates Prometheus gauges, and runs the rolling slowdown event detector:
