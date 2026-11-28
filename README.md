@@ -309,3 +309,11 @@ If you don't already run Prometheus & Grafana in your homelab, you can start the
 - [x] Dockerfile + `docker-compose.yml` (app + Postgres)
 - [ ] Deploy to always-on host, wired connection
 - [x] Prometheus metrics endpoint (`/actuator/prometheus`)
+
+---
+
+## Author
+
+Created and maintained by **Srinath Gamage** ([@DonSrinath](https://github.com/DonSrinath)).
+
+Licensed under the [MIT License](LICENSE).
