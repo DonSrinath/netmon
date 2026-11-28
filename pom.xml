@@ -11,6 +11,22 @@
   <groupId>sg.netmon</groupId>
   <artifactId>netmon</artifactId>
   <version>0.1.0</version>
+  <name>netmon</name>
+  <description>Self-hosted multi-layer network monitor with Chart.js dashboard, slowdown event snapshots, Linksys JNAP, Telegram alerts, and Prometheus metrics.</description>
+  <url>https://github.com/DonSrinath/netmon</url>
+  <licenses>
+    <license>
+      <name>MIT License</name>
+      <url>https://opensource.org/licenses/MIT</url>
+    </license>
+  </licenses>
+  <developers>
+    <developer>
+      <id>DonSrinath</id>
+      <name>Srinath Gamage</name>
+      <url>https://github.com/DonSrinath</url>
+    </developer>
+  </developers>
   <properties>
     <java.version>21</java.version>
   </properties>

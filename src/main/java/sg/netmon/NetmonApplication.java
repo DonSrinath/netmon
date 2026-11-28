@@ -7,6 +7,12 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 
 import java.security.Security;
 
+/**
+ * Entry point for netmon — self-hosted multi-layer network monitor.
+ *
+ * @author Srinath Gamage
+ * @see <a href="https://github.com/DonSrinath/netmon">netmon on GitHub</a>
+ */
 @SpringBootApplication
 @EnableScheduling
 @EnableConfigurationProperties(NetmonProperties.class)

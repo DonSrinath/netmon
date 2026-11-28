@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+title: netmon
+message: "If you use netmon in your homelab or research, please cite it using this metadata."
+type: software
+authors:
+  - given-names: Srinath
+    family-names: Gamage
+    alias: DonSrinath
+repository-code: "https://github.com/DonSrinath/netmon"
+url: "https://github.com/DonSrinath/netmon"
+license: MIT
+version: 0.1.0
+keywords:
+  - network-monitoring
+  - self-hosted
+  - homelab
+  - bufferbloat
+  - prometheus
+  - spring-boot
+  - java
