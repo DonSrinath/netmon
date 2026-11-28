@@ -1,6 +1,13 @@
 # netmon
 
-Self-hosted network monitor that continuously probes each network layer, stores results in PostgreSQL, detects slowdown incidents with diagnostic snapshots, alerts via Telegram/webhook, and visualizes **which layer is causing slowness** (LAN/Wi-Fi, ISP, DNS, or bandwidth/remote).
+[![CI](https://github.com/DonSrinath/netmon/actions/workflows/ci.yml/badge.svg)](https://github.com/DonSrinath/netmon/actions/workflows/ci.yml)
+[![Java 21](https://img.shields.io/badge/Java-21-orange.svg)](https://adoptium.net/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3.4-brightgreen.svg)](https://spring.io/projects/spring-boot)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+> Speedtests tell you how fast your line is; SmokePing tells you *that* latency spiked. **netmon** continuously probes every network layer from your router outward and tells you **which layer** — Wi-Fi/LAN, ISP, DNS, or bandwidth/bufferbloat — is actually causing slowness.
+
+Self-hosted network monitor that stores probe data in PostgreSQL, detects slowdown incidents with diagnostic snapshots (`traceroute`, Wi-Fi RSSI, interface saturation), alerts via Telegram/webhook, exports Prometheus metrics, and serves a live Chart.js dashboard.
 
 **Stack:** Java 21 · Spring Boot 3.3.4 · Maven · PostgreSQL 16 · Chart.js 4 · Micrometer/Prometheus
 
@@ -165,12 +172,16 @@ src/test/java/sg/netmon/
   DeepDiagnosticsTest.java
 ```
 
+### Grafana Dashboard
+A ready-to-import Grafana dashboard for `/actuator/prometheus` is included at [`docs/grafana-dashboard.json`](docs/grafana-dashboard.json).
+
 ---
 
 ## Security Notes
 
 - **Trusted LAN only**: `netmon` has no built-in authentication and exposes trigger endpoints (`POST /api/throughput/run`, `POST /api/alerts/test`, `GET /api/traceroute`) as well as LAN topology (`/api/devices`, `/api/router/wan`). Do **not** expose port `8099` directly to the internet — place it behind a VPN or reverse proxy with authentication if remote access is needed.
 - **Credentials**: Never commit `.env` (gitignored). Override the default `POSTGRES_PASSWORD=netmon` in `.env` when deploying to an always-on host.
+- See [SECURITY.md](SECURITY.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
